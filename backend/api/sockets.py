@@ -1,6 +1,7 @@
 import logging
 import socketio
 from backend.services.game_manager import game_manager
+from backend.services.db_service import save_round, save_final_results
 from backend.game.engine import GameStatus
 
 logger = logging.getLogger(__name__)
@@ -230,8 +231,14 @@ def register_handlers(sio: socketio.AsyncServer):
             await sio.emit("error", {"message": "Game is not active."}, to=sid)
             return
 
+        round_before = game.round_id
+        actions_snapshot = dict(game.actions)
+        prices_before = game.market.prices[-1]
         game.end_round()
         logger.info(f"Game {game_code} round ended. Now round {game.round_id}. Status: {game.status}")
+        await save_round(game_code, round_before, prices_before[0], prices_before[1], actions_snapshot)
+        if game.status == GameStatus.FINISHED:
+            await save_final_results(game_code, game.state_for_results()["ranking"])
         await _push_all(sio, game)
 
     @sio.on("admin_reset_game")

@@ -94,11 +94,42 @@
 
   <!-- WAITING FOR GAME TO START -->
   {:else if !state || state.status === "waiting"}
-    <div class="center-card">
-      <div class="pulse-dot"></div>
-      <h2>Waiting for game to start…</h2>
-      <p class="name-badge">{playerName}</p>
-      {#if !connected}<p class="warn">Reconnecting…</p>{/if}
+    <div class="waiting-screen">
+      <div class="ticker-wrap">
+        <div class="ticker">
+          📈 AAPL +2.4% &nbsp;|&nbsp; 💹 TSLA -1.1% &nbsp;|&nbsp; 🚀 GME +420% &nbsp;|&nbsp;
+          📉 CRYPTO -99% &nbsp;|&nbsp; 💰 BUY HIGH SELL LOW &nbsp;|&nbsp; 🤑 TO THE MOON &nbsp;|&nbsp;
+          📈 AAPL +2.4% &nbsp;|&nbsp; 💹 TSLA -1.1% &nbsp;|&nbsp; 🚀 GME +420% &nbsp;|&nbsp;
+          📉 CRYPTO -99% &nbsp;|&nbsp; 💰 BUY HIGH SELL LOW &nbsp;|&nbsp; 🤑 TO THE MOON
+        </div>
+      </div>
+
+      <div class="traders">
+        <div class="trader" style="--delay: 0s">
+          <div class="trader-body">🧑‍💼</div>
+          <div class="speech-bubble">SELL! SELL!</div>
+        </div>
+        <div class="trader" style="--delay: 0.4s">
+          <div class="trader-body">👩‍💻</div>
+          <div class="speech-bubble">HODL!!!</div>
+        </div>
+        <div class="trader" style="--delay: 0.8s">
+          <div class="trader-body">🧑‍🔬</div>
+          <div class="speech-bubble">BUY THE DIP</div>
+        </div>
+        <div class="trader" style="--delay: 1.2s">
+          <div class="trader-body">🤵</div>
+          <div class="speech-bubble">IT'S FINE 🔥</div>
+        </div>
+      </div>
+
+      <div class="wait-card">
+        <div class="pulse-dot"></div>
+        <h2>Waiting for game to start…</h2>
+        <p class="name-badge">{playerName}</p>
+        <p class="wait-tip">💡 Tip: Buy low, sell high. You're welcome.</p>
+        {#if !connected}<p class="warn">Reconnecting…</p>{/if}
+      </div>
     </div>
 
   <!-- ACTIVE GAME -->
@@ -124,10 +155,10 @@
       <div class="portfolio">
         <div class="portfolio-row">
           <span class="label">Portfolio Value</span>
-          <span class="big-value">{state.value.toFixed(2)}</span>
+          <span class="big-value">{state.value}</span>
         </div>
         <div class="portfolio-sub">
-          <span>Cash: <b>{state.cash.toFixed(2)}</b></span>
+          <span>Cash: <b>{state.cash}</b></span>
           <span>S1: <b>{state.stock1}</b></span>
           <span>S2: <b>{state.stock2}</b></span>
         </div>
@@ -164,7 +195,7 @@
     <div class="center-card">
       <div class="trophy">🏆</div>
       <h2>Game Over!</h2>
-      <p class="big-value">{state.value.toFixed(2)}</p>
+      <p class="big-value">{state.value}</p>
       <p class="label">Final Portfolio Value</p>
       <button class="btn secondary" on:click={() => navigate("results", { code })}>
         See Results →
@@ -246,6 +277,105 @@
     padding: 6px 16px;
     font-weight: 600;
     font-size: 1.1rem;
+  }
+
+  .waiting-screen {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    overflow: hidden;
+  }
+
+  /* Ticker tape */
+  .ticker-wrap {
+    width: 100%;
+    background: #5b6af5;
+    padding: 8px 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .ticker {
+    display: inline-block;
+    animation: ticker 18s linear infinite;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: #fff;
+    padding-left: 100%;
+  }
+  @keyframes ticker {
+    0% { transform: translateX(0); }
+    100% { transform: translateX(-50%); }
+  }
+
+  /* Traders row */
+  .traders {
+    display: flex;
+    gap: 20px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+
+  .trader {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    animation: bounce 0.7s ease-in-out infinite alternate;
+    animation-delay: var(--delay);
+  }
+
+  .trader-body {
+    font-size: 3rem;
+    line-height: 1;
+  }
+
+  .speech-bubble {
+    background: #1a1a24;
+    border: 1px solid #2a2a38;
+    border-radius: 10px;
+    padding: 4px 10px;
+    font-size: 0.65rem;
+    font-weight: 700;
+    color: #f0f0f5;
+    white-space: nowrap;
+    position: relative;
+  }
+  .speech-bubble::before {
+    content: "";
+    position: absolute;
+    top: -7px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 4px solid transparent;
+    border-bottom-color: #2a2a38;
+  }
+
+  @keyframes bounce {
+    from { transform: translateY(0px); }
+    to { transform: translateY(-10px); }
+  }
+
+  /* Wait card */
+  .wait-card {
+    background: #1a1a24;
+    border: 1px solid #2a2a38;
+    border-radius: 20px;
+    padding: 28px 24px;
+    width: 100%;
+    max-width: 360px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    text-align: center;
+  }
+
+  .wait-tip {
+    font-size: 0.8rem;
+    color: #666;
+    font-style: italic;
   }
 
   .pulse-dot {

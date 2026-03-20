@@ -149,16 +149,16 @@ class GameEngine:
             "status": self.status,
             "round": self.round_id,
             "num_rounds": self.num_rounds,
-            "price1": self.market.prices[-1][0],
-            "price2": self.market.prices[-1][1],
+            "price1": int(round(self.market.prices[-1][0])),
+            "price2": int(round(self.market.prices[-1][1])),
             "has_acted": has_acted,
             "actions": [] if has_acted else [
                 {"value": a, "label": display_action(a)} for a in POSSIBLE_ACTIONS
             ],
             "stock1": player.number_stock1 if player else 0,
             "stock2": player.number_stock2 if player else 0,
-            "cash": round(player.actual_money, 2) if player else 0,
-            "value": round(player.current_value, 2) if player else 0,
+            "cash": int(round(player.actual_money)) if player else 0,
+            "value": int(round(player.current_value)) if player else 0,
         }
 
     def state_for_admin(self) -> dict:
@@ -168,7 +168,7 @@ class GameEngine:
                 players_status.append({
                     "name": name,
                     "acted": name in self.actions,
-                    "value": round(player.current_value, 2),
+                    "value": int(round(player.current_value)),
                     "stock1": player.number_stock1,
                     "stock2": player.number_stock2,
                 })
@@ -180,10 +180,10 @@ class GameEngine:
             "status": self.status,
             "round": self.round_id,
             "num_rounds": self.num_rounds,
-            "price1": self.market.prices[-1][0],
-            "price2": self.market.prices[-1][1],
-            "price_history1": [p[0] for p in self.market.prices],
-            "price_history2": [p[1] for p in self.market.prices],
+            "price1": int(round(self.market.prices[-1][0])),
+            "price2": int(round(self.market.prices[-1][1])),
+            "price_history1": [int(round(p[0])) for p in self.market.prices],
+            "price_history2": [int(round(p[1])) for p in self.market.prices],
             "players": players_status,
             "all_acted": self.all_players_acted(),
             "connected_count": len(self.connections),
@@ -191,7 +191,7 @@ class GameEngine:
 
     def state_for_results(self) -> dict:
         ranking = sorted(
-            [{"name": p.username, "value": round(p.current_value, 2)} for p in self.players.values()],
+            [{"name": p.username, "value": int(round(p.current_value))} for p in self.players.values()],
             key=lambda x: x["value"],
             reverse=True,
         )

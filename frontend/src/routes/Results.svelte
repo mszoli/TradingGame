@@ -121,7 +121,7 @@
               <div class="ranking-row {i < 3 ? 'top' : ''}">
                 <span class="medal">{MEDALS[i] ?? `#${i + 1}`}</span>
                 <span class="rname">{player.name}</span>
-                <span class="rvalue">{player.value.toFixed(2)}</span>
+                <span class="rvalue">{player.value}</span>
               </div>
             {/each}
           </div>

@@ -3,26 +3,33 @@ import { writable } from "svelte/store";
 export const route = writable({ page: "home", params: {} });
 
 export function navigate(page, params = {}) {
+  const url = buildPath(page, params);
+  window.history.pushState({}, "", url);
   route.set({ page, params });
-  // reflect in URL hash for shareability / back-button
-  const hash = buildHash(page, params);
-  window.location.hash = hash;
 }
 
-function buildHash(page, params) {
-  if (page === "home") return "#/";
-  if (page === "player") return `#/game/${params.code}/play`;
-  if (page === "admin") return `#/game/${params.code}/admin?token=${params.token}`;
-  if (page === "results") return `#/game/${params.code}/results`;
-  return "#/";
+function buildPath(page, params) {
+  if (page === "home") return "/";
+  if (page === "admin") return `/game/${params.code}/admin?token=${params.token}`;
+  if (page === "adminhome") return "/admin";
+  if (page === "history") return "/history";
+  if (page === "player") return `/game/${params.code}/play`;
+  if (page === "results") return `/game/${params.code}/results`;
+  return "/";
 }
 
-export function parseHash() {
-  const hash = window.location.hash.replace("#", "") || "/";
-  const [path, qs] = hash.split("?");
+export function parsePath() {
+  const path = window.location.pathname;
+  const qs = window.location.search;
   const parts = path.split("/").filter(Boolean);
-  const query = Object.fromEntries(new URLSearchParams(qs || ""));
+  const query = Object.fromEntries(new URLSearchParams(qs));
 
+  if (parts[0] === "admin" && !parts[1]) {
+    return { page: "adminhome", params: {} };
+  }
+  if (parts[0] === "history") {
+    return { page: "history", params: {} };
+  }
   if (parts[0] === "game" && parts[1] && parts[2] === "play") {
     return { page: "player", params: { code: parts[1] } };
   }

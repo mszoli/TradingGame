@@ -1,15 +1,16 @@
 <script>
   import { onMount } from "svelte";
-  import { route, parseHash } from "./lib/stores.js";
+  import { route, parsePath } from "./lib/stores.js";
   import Home from "./routes/Home.svelte";
   import Player from "./routes/Player.svelte";
   import Admin from "./routes/Admin.svelte";
   import Results from "./routes/Results.svelte";
+  import History from "./routes/History.svelte";
+  import AdminHome from "./routes/AdminHome.svelte";
 
   onMount(() => {
-    const initial = parseHash();
-    route.set(initial);
-    window.addEventListener("hashchange", () => route.set(parseHash()));
+    route.set(parsePath());
+    window.addEventListener("popstate", () => route.set(parsePath()));
   });
 </script>
 
@@ -21,6 +22,10 @@
   <Admin code={$route.params.code} token={$route.params.token} />
 {:else if $route.page === "results"}
   <Results code={$route.params.code} />
+{:else if $route.page === "history"}
+  <History />
+{:else if $route.page === "adminhome"}
+  <AdminHome />
 {:else}
   <Home />
 {/if}

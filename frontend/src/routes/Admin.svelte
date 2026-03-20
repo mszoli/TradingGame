@@ -191,7 +191,7 @@
                 <div class="player-row {player.acted ? 'acted' : ''}">
                   <span class="rank">#{i + 1}</span>
                   <span class="pname">{player.name}</span>
-                  <span class="pvalue">{player.value > 0 ? player.value.toFixed(0) : "—"}</span>
+                  <span class="pvalue">{player.value > 0 ? player.value : "—"}</span>
                   <span class="pholdings">
                     {#if state.status === "active"}
                       S1:{player.stock1} S2:{player.stock2}
