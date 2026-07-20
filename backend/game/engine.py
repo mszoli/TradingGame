@@ -1,6 +1,6 @@
 import logging
 import random
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from backend.game.player import Player
 from backend.game.market import Market
 from backend.game.config import MarketConfig
@@ -43,34 +43,62 @@ class GameEngine:
         self.market = Market(MarketConfig(), rng)
 
         self.players: Dict[str, Player] = {}
-        # player_name → socket session id (for active connection tracking)
-        self.connections: Dict[str, str] = {}
+        # player_name → (socket session id, persistent client id) of the currently
+        # connected client. client_id lets the same browser reclaim its slot after
+        # a reconnect (new sid) without being treated as a name collision.
+        self.connections: Dict[str, Tuple[str, str]] = {}
         self.actions: Dict[str, int] = {}
         self.round_id: int = 1
+        # client_ids the admin has kicked — blocked from rejoining this game
+        self.kicked_client_ids: set[str] = set()
 
     # ---- lobby ----
 
-    def can_join(self, player_name: str) -> tuple[bool, str]:
+    def can_join(self, player_name: str, client_id: str) -> tuple[bool, str]:
+        if client_id in self.kicked_client_ids:
+            return False, "You have been removed from this game by the host."
         if self.status == GameStatus.FINISHED:
             return False, "Game has already finished."
         if self.status == GameStatus.ACTIVE and player_name not in self.players:
             return False, "Game has already started."
-        if player_name in self.connections:
+        existing = self.connections.get(player_name)
+        if existing is not None and existing[1] != client_id:
             return False, "Name already taken by a connected player."
         return True, ""
 
-    def player_connects(self, player_name: str, sid: str) -> bool:
-        ok, _ = self.can_join(player_name)
+    def player_connects(self, player_name: str, sid: str, client_id: str) -> bool:
+        ok, _ = self.can_join(player_name, client_id)
         if not ok:
             return False
-        self.connections[player_name] = sid
+        self.connections[player_name] = (sid, client_id)
         return True
 
-    def player_disconnects(self, player_name: str) -> None:
-        self.connections.pop(player_name, None)
+    def player_disconnects(self, player_name: str, sid: str) -> None:
+        # Only clear the slot if `sid` is still the active connection for this
+        # player — a stale disconnect event for an old sid must not wipe out a
+        # newer reconnect that already replaced it (this was the reconnect race
+        # that made players silently stop receiving updates).
+        current = self.connections.get(player_name)
+        if current is not None and current[0] == sid:
+            self.connections.pop(player_name, None)
 
     def sid_for(self, player_name: str) -> Optional[str]:
-        return self.connections.get(player_name)
+        entry = self.connections.get(player_name)
+        return entry[0] if entry else None
+
+    def remove_player(self, player_name: str) -> Optional[str]:
+        """Admin-initiated removal (e.g. a ghost/idle player). Removes them from
+        the roster entirely (so they stop blocking round completion and drop
+        out of the final ranking) and blocks their client from rejoining.
+        Returns the sid to disconnect, if they were connected."""
+        entry = self.connections.pop(player_name, None)
+        self.players.pop(player_name, None)
+        self.actions.pop(player_name, None)
+        if entry is None:
+            return None
+        sid, client_id = entry
+        self.kicked_client_ids.add(client_id)
+        return sid
 
     # ---- game flow ----
 
@@ -92,7 +120,8 @@ class GameEngine:
             return False, "Game is not active."
         if player_name not in self.players:
             return False, "Player not in game."
-        if self.connections.get(player_name) != sid:
+        entry = self.connections.get(player_name)
+        if entry is None or entry[0] != sid:
             return False, "Session mismatch."
         if not is_valid_action(action):
             return False, "Invalid action."
@@ -139,6 +168,7 @@ class GameEngine:
         self.actions = {}
         self.round_id = 1
         self.status = GameStatus.WAITING
+        self.kicked_client_ids = set()
 
     # ---- data preparation ----
 
@@ -191,7 +221,7 @@ class GameEngine:
 
     def state_for_results(self) -> dict:
         ranking = sorted(
-            [{"name": p.username, "value": int(round(p.current_value))} for p in self.players.values()],
+            [{"name": p.username, "value": int(round(p.current_value)), "stock1": p.number_stock1, "stock2": p.number_stock2} for p in self.players.values()],
             key=lambda x: x["value"],
             reverse=True,
         )

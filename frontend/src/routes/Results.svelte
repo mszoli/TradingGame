@@ -120,7 +120,10 @@
             {#each state.ranking as player, i}
               <div class="ranking-row {i < 3 ? 'top' : ''}">
                 <span class="medal">{MEDALS[i] ?? `#${i + 1}`}</span>
-                <span class="rname">{player.name}</span>
+                <span class="rname">
+                  {player.name}
+                  <span class="stocks">(<span class="s1">{player.stock1 ?? 0}</span> / <span class="s2">{player.stock2 ?? 0}</span>)</span>
+                </span>
                 <span class="rvalue">{player.value}</span>
               </div>
             {/each}
@@ -234,6 +237,9 @@
 
   .medal { font-size: 1.2rem; text-align: center; }
   .rname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .stocks { font-weight: 700; font-size: 0.95rem; color: #aaa; }
+  .s1 { color: #3b82f6; }
+  .s2 { color: #10b981; }
   .rvalue { font-weight: 800; color: #10b981; }
 
   .empty { color: #666; }

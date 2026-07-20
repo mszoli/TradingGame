@@ -11,7 +11,7 @@
     const name = joinName.trim();
     if (!code || code.length !== 6) { joinError = "Enter a valid 6-character game code."; return; }
     if (!name) { joinError = "Enter your name."; return; }
-    sessionStorage.setItem(`player_name_${code}`, name);
+    localStorage.setItem(`player_name_${code}`, name);
     navigate("player", { code });
   }
 </script>

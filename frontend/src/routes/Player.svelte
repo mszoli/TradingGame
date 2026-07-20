@@ -12,22 +12,57 @@
   let joining = false;
   let nameInput = "";
   let nameError = "";
+  let kicked = false;
 
-  // Restore name from sessionStorage (set by Home page when code was scanned)
+  // Persistent per-browser identity for this game, so a reconnect (flaky
+  // wifi, dropped tab, phone locking the screen) always reclaims the same
+  // slot instead of being treated as a name collision. Stored in
+  // localStorage (survives tab close/reopen), unlike the old sessionStorage
+  // approach which only survived within the same tab.
+  function randomId() {
+    // crypto.randomUUID() only exists in secure contexts (HTTPS/localhost).
+    // This server is often reached over plain http://<lan-ip>:8000 in a
+    // classroom, so fall back to a Math.random-based id — uniqueness, not
+    // cryptographic strength, is all that's needed here.
+    if (crypto?.randomUUID) return crypto.randomUUID();
+    return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+      const r = (Math.random() * 16) | 0;
+      const v = c === "x" ? r : (r & 0x3) | 0x8;
+      return v.toString(16);
+    });
+  }
+
+  function getClientId() {
+    const key = `player_client_id_${code}`;
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = randomId();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  }
+
+  // Restore name from localStorage (set by Home page when code was scanned)
   onMount(() => {
-    const stored = sessionStorage.getItem(`player_name_${code}`);
+    const stored = localStorage.getItem(`player_name_${code}`);
     if (stored) {
       playerName = stored;
       connect();
     }
 
-    socket.on("connect", () => { connected = true; if (playerName) rejoin(); });
+    socket.on("connect", () => { connected = true; if (playerName && !kicked) rejoin(); });
     socket.on("disconnect", () => { connected = false; });
     socket.on("joined", (data) => { joining = false; playerName = data.player_name; });
     socket.on("game_state", (data) => { state = data; error = ""; });
     socket.on("error", (data) => { error = data.message; joining = false; });
+    socket.on("kicked", () => {
+      kicked = true;
+      joining = false;
+      playerName = "";
+      localStorage.removeItem(`player_name_${code}`);
+    });
 
-    return () => socket.off("connect").off("disconnect").off("joined").off("game_state").off("error");
+    return () => socket.off("connect").off("disconnect").off("joined").off("game_state").off("error").off("kicked");
   });
 
   onDestroy(() => {
@@ -41,7 +76,7 @@
 
   function rejoin() {
     if (playerName) {
-      socket.emit("join_game", { game_code: code, player_name: playerName });
+      socket.emit("join_game", { game_code: code, player_name: playerName, client_id: getClientId() });
     }
   }
 
@@ -51,7 +86,7 @@
     if (!name) { nameError = "Please enter your name."; return; }
     if (name.length > 32) { nameError = "Name too long."; return; }
     playerName = name;
-    sessionStorage.setItem(`player_name_${code}`, name);
+    localStorage.setItem(`player_name_${code}`, name);
     joining = true;
     connect();
   }
@@ -71,8 +106,19 @@
 </script>
 
 <div class="page">
+  <!-- KICKED -->
+  {#if kicked}
+    <div class="center-card">
+      <div class="logo">🚪</div>
+      <h1>Removed</h1>
+      <p class="sub">The host removed you from this game.</p>
+      <button class="btn secondary" on:click={() => { kicked = false; navigate("home"); }}>
+        Back to Home
+      </button>
+    </div>
+
   <!-- NAME ENTRY -->
-  {#if !playerName}
+  {:else if !playerName}
     <div class="center-card">
       <div class="logo">📈</div>
       <h1>Join Game</h1>
@@ -240,6 +286,8 @@
     letter-spacing: 6px;
     color: #5b6af5;
   }
+
+  .sub { color: #888; font-size: 0.9rem; }
 
   input {
     width: 100%;

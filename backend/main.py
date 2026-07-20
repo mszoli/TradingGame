@@ -7,7 +7,6 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-from backend.config import settings
 from backend.database import init_db
 from backend.api.routes import router
 from backend.api.sockets import make_sio, register_handlers
@@ -29,7 +28,7 @@ app = FastAPI(title="Trading Game", lifespan=lifespan)
 app.include_router(router)
 
 # Socket.IO
-sio = make_sio(settings.redis_url)
+sio = make_sio()
 register_handlers(sio)
 sio_app = socketio.ASGIApp(sio, other_asgi_app=app)
 

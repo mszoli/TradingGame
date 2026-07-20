@@ -6,28 +6,30 @@ from backend.game.engine import GameStatus
 
 logger = logging.getLogger(__name__)
 
-# AsyncRedisManager enables multi-worker broadcasting via Redis pub/sub.
-# Fall back to in-memory if Redis is unavailable (dev mode).
-def make_sio(redis_url: str) -> socketio.AsyncServer:
-    try:
-        mgr = socketio.AsyncRedisManager(redis_url, write_only=False)
-        sio = socketio.AsyncServer(
-            async_mode="asgi",
-            client_manager=mgr,
-            cors_allowed_origins="*",
-            ping_timeout=20,
-            ping_interval=10,
-        )
-        logger.info("Socket.IO using Redis message queue.")
-    except Exception as e:
-        logger.warning(f"Redis unavailable ({e}), falling back to in-memory Socket.IO.")
-        sio = socketio.AsyncServer(
-            async_mode="asgi",
-            cors_allowed_origins="*",
-            ping_timeout=20,
-            ping_interval=10,
-        )
-    return sio
+# ping_interval: how often the server pings each client.
+# ping_timeout: how long the server waits for a pong before declaring the
+# connection dead. Kept generous (worst case ~70s to detect a truly dead
+# client) so a flaky classroom wifi with 50 phones on one AP doesn't get
+# players falsely disconnected during a brief dead spot. This only affects
+# how fast a dead connection is noticed — game state is still pushed
+# immediately on every change, so it doesn't hurt the real-time feel.
+PING_INTERVAL = 25
+PING_TIMEOUT = 45
+
+
+def make_sio() -> socketio.AsyncServer:
+    # No Redis message queue: game_manager is a single in-memory registry
+    # (one GameEngine per process), so this only ever runs as one process —
+    # a Redis pub/sub layer would add an external dependency with no benefit.
+    # Load-tested with a flaky local Redis wired in and it measurably dropped
+    # broadcasts during brief pub/sub reconnects; the plain in-memory manager
+    # has no such failure mode since delivery never leaves the process.
+    return socketio.AsyncServer(
+        async_mode="asgi",
+        cors_allowed_origins="*",
+        ping_timeout=PING_TIMEOUT,
+        ping_interval=PING_INTERVAL,
+    )
 
 
 # sid → (game_code, player_name, role)  role: "player" | "admin" | "results"
@@ -75,9 +77,14 @@ def register_handlers(sio: socketio.AsyncServer):
             return
 
         if role == "player":
-            game.player_disconnects(player_name)
-            logger.info(f"Player {player_name} disconnected from game {game_code}")
-            await _push_admin(sio, game)
+            game.player_disconnects(player_name, sid)
+            # If a newer sid already reclaimed this player's slot (fast
+            # reconnect racing ahead of this stale disconnect event), leave
+            # them marked as connected — don't announce a disconnect that no
+            # longer reflects reality.
+            if game.sid_for(player_name) is None:
+                logger.info(f"Player {player_name} disconnected from game {game_code}")
+                await _push_admin(sio, game)
 
     # ------------------------------------------------------------------ player join
 
@@ -85,9 +92,10 @@ def register_handlers(sio: socketio.AsyncServer):
     async def on_join_game(sid, data):
         game_code = (data.get("game_code") or "").strip().upper()
         player_name = (data.get("player_name") or "").strip()
+        client_id = (data.get("client_id") or "").strip()
 
-        if not game_code or not player_name:
-            await sio.emit("error", {"message": "game_code and player_name are required."}, to=sid)
+        if not game_code or not player_name or not client_id:
+            await sio.emit("error", {"message": "game_code, player_name and client_id are required."}, to=sid)
             return
 
         game = game_manager.get_game(game_code)
@@ -95,23 +103,19 @@ def register_handlers(sio: socketio.AsyncServer):
             await sio.emit("error", {"message": "Game not found."}, to=sid)
             return
 
-        ok, reason = game.can_join(player_name)
+        # can_join + player_connects both key off (player_name, client_id), so
+        # a reconnect from the same browser (same client_id) always succeeds
+        # and reclaims the slot with the new sid — regardless of game status —
+        # while a genuinely different client using the same name is rejected.
+        ok, reason = game.can_join(player_name, client_id)
         if not ok:
-            # allow reconnect: if this player existed and just lost connection
-            if game.status == GameStatus.ACTIVE and player_name in game.players:
-                pass  # fall through to reconnect path
-            else:
-                await sio.emit("error", {"message": reason}, to=sid)
-                return
+            await sio.emit("error", {"message": reason}, to=sid)
+            return
 
-        success = game.player_connects(player_name, sid)
+        success = game.player_connects(player_name, sid, client_id)
         if not success:
-            # name conflict but let's try to update sid for reconnect scenario
-            if player_name in game.players:
-                game.connections[player_name] = sid  # update to new sid
-            else:
-                await sio.emit("error", {"message": "Could not join game."}, to=sid)
-                return
+            await sio.emit("error", {"message": "Could not join game."}, to=sid)
+            return
 
         _sessions[sid] = (game_code, player_name, "player")
         await sio.enter_room(sid, game_code)
@@ -240,6 +244,31 @@ def register_handlers(sio: socketio.AsyncServer):
         if game.status == GameStatus.FINISHED:
             await save_final_results(game_code, game.state_for_results()["ranking"])
         await _push_all(sio, game)
+
+    @sio.on("admin_kick_player")
+    async def on_admin_kick_player(sid, data):
+        session = _sessions.get(sid)
+        if not session or session[2] != "admin":
+            await sio.emit("error", {"message": "Admin only."}, to=sid)
+            return
+
+        game_code = session[0]
+        game = game_manager.get_game(game_code)
+        if not game:
+            return
+
+        player_name = (data.get("player_name") or "").strip()
+        if not player_name:
+            return
+
+        kicked_sid = game.remove_player(player_name)
+        logger.info(f"Player {player_name} kicked from game {game_code}")
+
+        if kicked_sid:
+            await sio.emit("kicked", {"message": "You were removed from the game by the host."}, to=kicked_sid)
+            await sio.disconnect(kicked_sid)
+
+        await _push_admin(sio, game)
 
     @sio.on("admin_reset_game")
     async def on_admin_reset_game(sid, data):

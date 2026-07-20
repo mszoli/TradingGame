@@ -105,6 +105,12 @@
     }
   }
 
+  function kickPlayer(name) {
+    if (confirm(`Remove ${name} from the game? They won't be able to rejoin.`)) {
+      socket.emit("admin_kick_player", { player_name: name });
+    }
+  }
+
   $: actedCount = state ? state.players.filter(p => p.acted).length : 0;
   $: totalCount = state ? state.players.length : 0;
   $: sortedPlayers = state
@@ -194,12 +200,13 @@
                   <span class="pvalue">{player.value > 0 ? player.value : "—"}</span>
                   <span class="pholdings">
                     {#if state.status === "active"}
-                      S1:{player.stock1} S2:{player.stock2}
+                      (<span class="h1">{player.stock1}</span> / <span class="h2">{player.stock2}</span>)
                     {/if}
                   </span>
                   <span class="acted-dot {player.acted ? 'yes' : 'no'}">
                     {player.acted ? "✓" : "○"}
                   </span>
+                  <button class="kick-btn" title="Remove {player.name}" on:click={() => kickPlayer(player.name)}>×</button>
                 </div>
               {/each}
             </div>
@@ -373,7 +380,7 @@
 
   .player-row {
     display: grid;
-    grid-template-columns: 28px 1fr 60px 70px 24px;
+    grid-template-columns: 28px 1fr 60px 70px 24px 22px;
     align-items: center;
     gap: 8px;
     padding: 8px 10px;
@@ -388,11 +395,26 @@
   .rank { color: #666; font-size: 0.75rem; }
   .pname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pvalue { font-weight: 700; text-align: right; }
-  .pholdings { color: #666; font-size: 0.75rem; }
+  .pholdings { font-size: 0.9rem; font-weight: 700; }
+  .h1 { color: #3b82f6; }
+  .h2 { color: #10b981; }
 
   .acted-dot { text-align: center; font-size: 0.9rem; }
   .acted-dot.yes { color: #10b981; }
   .acted-dot.no { color: #444; }
+
+  .kick-btn {
+    background: none;
+    border: none;
+    color: #555;
+    cursor: pointer;
+    font-size: 1.1rem;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 6px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .kick-btn:hover { color: #f87171; background: #f8717118; }
 
   .count { color: #666; font-weight: 400; }
 

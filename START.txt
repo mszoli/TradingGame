@@ -1,0 +1,6 @@
+1. Start the app (PowerShell in project root):
+   python -m uvicorn backend.main:sio_app --host 0.0.0.0 --port 8000
+
+2. Open browser: http://localhost:8000
+
+(Redis is no longer used — Socket.IO runs entirely in-process now.)
