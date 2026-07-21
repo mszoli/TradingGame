@@ -40,7 +40,7 @@
     <p class="sub">Set up a new session for your classroom.</p>
 
     <label for="num-rounds">Number of Rounds</label>
-    <input id="num-rounds" type="number" min="1" max="50" bind:value={numRounds} />
+    <input id="num-rounds" type="number" min="1" max="1000" bind:value={numRounds} />
 
     {#if createError}<p class="error">{createError}</p>{/if}
 

@@ -27,15 +27,15 @@ class CreateGameResponse(BaseModel):
 
 @router.post("/games", response_model=CreateGameResponse)
 async def create_game(body: CreateGameRequest):
-    if body.num_rounds < 1 or body.num_rounds > 50:
-        raise HTTPException(status_code=400, detail="num_rounds must be between 1 and 50")
+    if body.num_rounds < 1 or body.num_rounds > 1000:
+        raise HTTPException(status_code=400, detail="num_rounds must be between 1 and 1000")
     code, token = game_manager.create_game(num_rounds=body.num_rounds)
     await save_game(code, token, body.num_rounds)
     base = settings.public_base_url.rstrip("/")
     return CreateGameResponse(
         code=code,
         admin_token=token,
-        player_url=f"{base}/game/{code}",
+        player_url=f"{base}/game/{code}/play",
         admin_url=f"{base}/game/{code}/admin?token={token}",
         qr_url=f"{base}/api/games/{code}/qr",
     )
@@ -46,7 +46,7 @@ async def game_qr(code: str):
     game = game_manager.get_game(code)
     if not game:
         raise HTTPException(status_code=404, detail="Game not found")
-    player_url = f"{settings.public_base_url.rstrip('/')}/game/{code}"
+    player_url = f"{settings.public_base_url.rstrip('/')}/game/{code}/play"
     img = qrcode.make(player_url)
     buf = io.BytesIO()
     img.save(buf, format="PNG")
